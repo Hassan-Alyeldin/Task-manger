@@ -5,58 +5,82 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TaskFlow Pro</title>
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-    <div class="sidebar">
-        <h2 style="color:var(--primary)">TaskFlow</h2>
-        <nav style="margin-top:2rem">
-            <a href="#" style="color:white; text-decoration:none; display:block; margin-bottom:1rem">Dashboard</a>
-            <button onclick="logout()" style="color:var(--danger); background:none; border:none; cursor:pointer; font-weight:700; padding:0">Logout</button>
+    <aside class="sidebar">
+        <div class="logo">🚀 TaskFlow</div>
+        <nav class="menu">
+            <a onclick="showView('dash')">Dashboard</a>
+            <a onclick="showView('tasks')">My Tasks</a>
+            <a onclick="showView('logs')">My Logs</a>
+            <a onclick="signout()" style="color: #f87171; margin-top: auto;">Logout</a>
         </nav>
-    </div>
-    <main class="main-content">
-        <header style="margin-bottom:2rem">
-            <h1 id="userName">Welcome</h1>
-        </header>
-        <div class="stats-grid">
-            <div class="stat-card"><h3>Total</h3><p id="m-total">0</p></div>
-            <div class="stat-card"><h3>Done</h3><p id="m-done" style="color:#22c55e">0</p></div>
-            <div class="stat-card"><h3>Overdue</h3><p id="m-over" style="color:var(--danger)">0</p></div>
-            <div class="stat-card"><h3>Hours</h3><p id="m-hours">0.0</p></div>
-        </div>
-        <div class="dashboard-row">
-            <div class="content-box">
-                <div class="chart-container"><canvas id="statusChart"></canvas></div>
-                <h3 style="margin-top:2rem">Tasks</h3>
-                <div id="taskList"></div>
+    </aside>
+
+    <main class="content">
+        <section id="view-dash">
+            <h1>Performance Overview</h1>
+            <div class="stats-grid">
+                <div class="stat-card"><h3>Total</h3><p id="d-total">0</p></div>
+                <div class="stat-card"><h3>Done</h3><p id="d-done">0</p></div>
+                <div class="stat-card" style="border: 2px solid #ef4444"><h3>Overdue</h3><p id="d-overdue">0</p></div>
+                <div class="stat-card"><h3>Hours</h3><p id="d-hours">0</p></div>
             </div>
-            <div class="content-box">
-                <h3 id="formTitle">Manage Task</h3>
-                <form onsubmit="event.preventDefault(); saveTask();">
-                    <input type="hidden" id="editId">
-                    <label>Title</label><input type="text" id="t-title" required>
-                    <label>Description</label><textarea id="t-desc"></textarea>
-                    <label>Priority</label><select id="t-priority"><option>Low</option><option selected>Medium</option><option>High</option></select>
-                    <label>Due Date</label><input type="date" id="t-due" required>
-                    <div id="statusDiv" style="display:none"><label>Status</label><select id="t-status"><option>To Do</option><option>In Progress</option><option>Done</option></select></div>
-                    <button type="submit" class="btn-primary">Save Task</button>
-                    <button type="button" id="delBtn" onclick="deleteTask()" style="display:none; color:var(--danger); background:none; border:none; width:100%; margin-top:10px; cursor:pointer">Delete Task</button>
-                </form>
-                <hr style="margin:2rem 0; border:0; border-top:1px solid #eee">
-                <h3>Log Time</h3>
-                <form onsubmit="event.preventDefault(); addLog();">
-                    <label>Task</label><select id="log-task" required></select>
-                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-                        <div><label>Hours</label><input type="number" id="log-hours" step="0.5" min="0.5" required></div>
-                        <div><label>Date</label><input type="date" id="log-date" required></div>
-                    </div>
-                    <label>Note (Optional)</label><input type="text" id="log-note" placeholder="Write a note...">
-                    <button type="submit" class="btn-primary" style="background:#10b981">Log Time</button>
-                </form>
-            </div>
-        </div>
+            <div class="stat-card" style="margin-top:20px"><h3>Leaderboard (Hours)</h3><ul id="d-top-list"></ul></div>
+        </section>
+
+        <section id="view-tasks" style="display:none">
+            <header style="display:flex; justify-content:space-between; align-items:center">
+                <h1>Tasks</h1>
+                <button class="btn btn-p" onclick="openTaskModal()">+ Add New</button>
+            </header>
+            <div id="taskList"></div>
+        </section>
+
+        <section id="view-logs" style="display:none">
+            <h1>Time Logs</h1>
+            <div id="logList"></div>
+        </section>
     </main>
+
+    <div id="taskModal" class="modal"><div class="modal-body">
+        <h2>New Task</h2>
+        <form onsubmit="handleAddTask(event)">
+            <input id="t-title" placeholder="Title" required>
+            <textarea id="t-desc" placeholder="Details"></textarea>
+            <input type="date" id="t-due" required>
+            <select id="t-priority"><option>High</option><option selected>Medium</option><option>Low</option></select>
+            <button type="submit" class="btn btn-p">Create</button>
+            <button type="button" class="btn" onclick="closeModal()">Close</button>
+        </form>
+    </div></div>
+
+    <div id="editModal" class="modal"><div class="modal-body">
+        <h2>Update Task</h2>
+        <form onsubmit="handleEditTask(event)">
+            <input type="hidden" id="edit-id">
+            <input id="edit-title" required>
+            <textarea id="edit-desc"></textarea>
+            <input type="date" id="edit-due" required>
+            <select id="edit-priority"><option>High</option><option>Medium</option><option>Low</option></select>
+            <select id="edit-status"><option>To Do</option><option>In Progress</option><option>Done</option></select>
+            <button type="submit" class="btn btn-p">Update</button>
+            <button type="button" class="btn" onclick="closeModal()">Close</button>
+        </form>
+    </div></div>
+
+    <div id="logModal" class="modal"><div class="modal-body">
+        <h2>Log Hours</h2>
+        <form id="logForm" onsubmit="handleLogSubmit(event)">
+            <input type="hidden" id="log-task-id">
+            <input type="number" step="any" id="log-hours" placeholder="Hours" required min="0.1">
+            <input type="date" id="log-date" required>
+            <input id="log-note" placeholder="Notes (optional)">
+            <button type="submit" class="btn btn-p">Submit</button>
+            <button type="button" class="btn" onclick="closeModal()">Close</button>
+        </form>
+    </div></div>
+
     <script src="script.js"></script>
 </body>
 </html>

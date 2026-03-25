@@ -1,31 +1,36 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login</title>
-    <link rel="stylesheet" href="style.css">
+    <style>
+        body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; background: #f1f5f9; font-family: sans-serif; }
+        .card { background: white; padding: 2.5rem; border-radius: 12px; box-shadow: 0 10px 15px rgba(0,0,0,0.1); width: 350px; text-align: center; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: #4361ee; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+    </style>
 </head>
-<body class="auth-body">
-    <div class="auth-container">
-        <div class="auth-card">
-            <h1>Login</h1>
-            <label>Email</label><input type="email" id="email">
-            <label>Password</label><input type="password" id="pass">
-            <button class="btn-primary" onclick="login()">Login</button>
-            <p style="margin-top:1rem; font-size:0.8rem">No account? <a href="register.html">Register</a></p>
-        </div>
+<body>
+    <div class="card">
+        <h2>Welcome Back</h2>
+        <form id="form">
+            <input type="email" id="email" placeholder="Email" required>
+            <input type="password" id="pass" placeholder="Password" required>
+            <button type="submit">Login</button>
+        </form>
+        <p><a href="register.html">Create account</a></p>
     </div>
     <script>
-        async function login() {
-            const res = await fetch('/api/login', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ email: document.getElementById('email').value, password: document.getElementById('pass').value })
-            });
-            const data = await res.json();
-            if(data.success) { localStorage.setItem('user', JSON.stringify(data.user)); window.location.href = 'index.html'; }
-            else alert("Error");
+        document.getElementById('form').onsubmit = async (e) => {
+            e.preventDefault();
+            const f = new FormData();
+            f.append('username', document.getElementById('email').value);
+            f.append('password', document.getElementById('pass').value);
+            const r = await fetch('/api/login', { method: 'POST', body: f });
+            if (r.ok) {
+                const d = await r.json();
+                localStorage.setItem('token', d.access_token);
+                location.href = 'index.html';
+            } else alert("Invalid credentials");
         }
     </script>
 </body>

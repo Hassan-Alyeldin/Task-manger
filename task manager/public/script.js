@@ -1,123 +1,132 @@
-const user = JSON.parse(localStorage.getItem('user'));
-if (!user) window.location.href = 'login.html';
-document.getElementById('userName').innerText = `Hello, ${user.name}`;
-
-const today = new Date().toISOString().split('T')[0];
-document.getElementById('t-due').setAttribute('min', today);
-document.getElementById('log-date').setAttribute('max', today);
-
-let statusChart;
-
-async function updateAll() {
-    try {
-        const res = await fetch(`/api/dashboard/${user.id}`);
-        const data = await res.json();
-        
-        document.getElementById('m-total').innerText = data.total;
-        document.getElementById('m-done').innerText = data.completed;
-        document.getElementById('m-over').innerText = data.overdue;
-        
-        // عرض الساعات بدقة
-        const hoursEl = document.getElementById('m-hours');
-        if (hoursEl) {
-            hoursEl.innerText = parseFloat(data.totalHours || 0).toFixed(1);
+const request = async (url, options = {}) => {
+    const res = await fetch(url, {
+        ...options,
+        headers: {
+            ...options.headers,
+            'Authorization': `Bearer ${localStorage.getItem('token')}`,
+            'Content-Type': 'application/json'
         }
-
-        renderChart(data);
-        loadTasks();
-    } catch (e) { console.error("Update error:", e); }
-}
-
-function renderChart(data) {
-    const ctx = document.getElementById('statusChart').getContext('2d');
-    if (statusChart) statusChart.destroy();
-    statusChart = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-            labels: ['Done', 'Other'],
-            datasets: [{ data: [data.completed, (data.total - data.completed) || 0], backgroundColor: ['#22c55e', '#4361ee'] }]
-        },
-        options: { responsive: true, maintainAspectRatio: false, cutout: '80%', plugins: { legend: { position: 'bottom' } } }
     });
-}
 
-async function loadTasks() {
-    const res = await fetch(`/api/tasks/${user.id}`);
-    const tasks = await res.json();
-    const list = document.getElementById('taskList');
-    const select = document.getElementById('log-task');
-    list.innerHTML = ''; select.innerHTML = '<option value="">Select Task</option>';
-    tasks.forEach(t => {
-        list.innerHTML += `<div class="task-item" onclick='editTask(${JSON.stringify(t)})' style="padding:10px; border-bottom:1px solid #eee; cursor:pointer"><strong>${t.title}</strong><br><small>${t.status}</small></div>`;
-        select.innerHTML += `<option value="${t.id}">${t.title}</option>`;
-    });
-}
+    if (res.status === 401) {
+        signout();
+        return;
+    }
+    return res;
+};
 
-async function addLog() {
-    const taskId = document.getElementById('log-task').value;
-    const hours = document.getElementById('log-hours').value;
-    const date = document.getElementById('log-date').value;
-    const note = document.getElementById('log-note').value;
-
-    if (!taskId || !hours || !date) return alert("All fields are required!");
-
-    const res = await fetch('/api/logs', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ userId: user.id, taskId, hours, date, note })
-    });
+const showView = (v) => {
+    document.querySelectorAll('section').forEach(s => s.style.display = 'none');
+    const target = document.getElementById(`view-${v}`);
+    if (target) target.style.display = 'block';
     
-    if(res.ok) {
-        document.getElementById('log-hours').value = '';
-        document.getElementById('log-note').value = '';
-        updateAll();
-    } else {
-        const err = await res.json(); alert(err.error);
-    }
+    document.querySelectorAll('.menu a').forEach(a => a.classList.remove('active'));
+    const link = document.querySelector(`a[onclick*="${v}"]`);
+    if (link) link.classList.add('active');
+
+    if (v === 'dash') fetchDashboard();
+    if (v === 'tasks') fetchTasks();
+    if (v === 'logs') fetchLogs();
+};
+
+async function fetchDashboard() {
+    const res = await request('/api/dashboard');
+    if (!res) return;
+    const d = await res.json();
+    document.getElementById('d-total').innerText = d.total;
+    document.getElementById('d-done').innerText = d.done;
+    document.getElementById('d-overdue').innerText = d.overdue;
+    document.getElementById('d-hours').innerText = d.total_hours.toFixed(1);
+    document.getElementById('d-top-list').innerHTML = d.top_tasks.map(t => `<li>${t.title} <b>(${t.h.toFixed(1)}h)</b></li>`).join('');
 }
 
-async function saveTask() {
-    const id = document.getElementById('editId').value;
-    const taskData = {
-        userId: user.id, title: document.getElementById('t-title').value,
-        description: document.getElementById('t-desc').value, priority: document.getElementById('t-priority').value,
-        due_date: document.getElementById('t-due').value, status: document.getElementById('t-status').value
+async function fetchTasks() {
+    const res = await request('/api/tasks');
+    if (!res) return;
+    const tasks = await res.json();
+    document.getElementById('taskList').innerHTML = tasks.map(t => `
+        <div class="task-card">
+            <div style="flex:1">
+                <h4>${t.title}</h4>
+                <p style="color:#64748b; font-size:0.85rem; margin:5px 0">${t.description || ''}</p>
+                <small>📅 ${t.due_date} | ⭐ ${t.priority} | <b>${t.status}</b></small>
+            </div>
+            <div style="display:flex; gap:5px">
+                <button class="btn" style="background:#e0e7ff; color:#4361ee" onclick='openEditModal(${JSON.stringify(t)})'>Edit</button>
+                <button class="btn btn-p" onclick="openLogModal(${t.id})">Log</button>
+                <button class="btn" style="background:#fee2e2; color:#ef4444" onclick="removeTask(${t.id})">Del</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function handleAddTask(e) {
+    e.preventDefault();
+    const payload = {
+        title: document.getElementById('t-title').value,
+        description: document.getElementById('t-desc').value,
+        due_date: document.getElementById('t-due').value,
+        priority: document.getElementById('t-priority').value
     };
-    await fetch(id ? `/api/tasks/${id}` : '/api/tasks', {
-        method: id ? 'PUT' : 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(taskData)
-    });
-    resetForm(); updateAll();
+    const res = await request('/api/tasks', { method: 'POST', body: JSON.stringify(payload) });
+    if (res.ok) { e.target.reset(); closeModal(); fetchTasks(); }
 }
 
-function editTask(t) {
-    document.getElementById('formTitle').innerText = "Edit Task";
-    document.getElementById('editId').value = t.id;
-    document.getElementById('t-title').value = t.title;
-    document.getElementById('t-desc').value = t.description;
-    document.getElementById('t-due').value = t.due_date;
-    document.getElementById('t-status').value = t.status;
-    document.getElementById('statusDiv').style.display = 'block';
-    document.getElementById('delBtn').style.display = 'block';
+async function handleEditTask(e) {
+    e.preventDefault();
+    const id = document.getElementById('edit-id').value;
+    const payload = {
+        title: document.getElementById('edit-title').value,
+        description: document.getElementById('edit-desc').value,
+        due_date: document.getElementById('edit-due').value,
+        priority: document.getElementById('edit-priority').value,
+        status: document.getElementById('edit-status').value
+    };
+    const res = await request(`/api/tasks/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+    if (res.ok) { closeModal(); fetchTasks(); }
 }
 
-function resetForm() {
-    document.getElementById('formTitle').innerText = "Manage Task";
-    document.getElementById('editId').value = '';
-    document.getElementById('t-title').value = '';
-    document.getElementById('t-desc').value = '';
-    document.getElementById('statusDiv').style.display = 'none';
-    document.getElementById('delBtn').style.display = 'none';
+async function handleLogSubmit(e) {
+    e.preventDefault();
+    const id = document.getElementById('log-task-id').value;
+    const payload = {
+        hours: parseFloat(document.getElementById('log-hours').value),
+        log_date: document.getElementById('log-date').value,
+        note: document.getElementById('log-note').value
+    };
+    const res = await request(`/api/tasks/${id}/logs`, { method: 'POST', body: JSON.stringify(payload) });
+    if (res.ok) { e.target.reset(); closeModal(); showView('logs'); }
+    else { const err = await res.json(); alert("Error: " + (err.detail || "Invalid input")); }
 }
 
-async function deleteTask() {
-    const id = document.getElementById('editId').value;
-    if(confirm("Delete Task?")) {
-        await fetch(`/api/tasks/${id}/${user.id}`, { method: 'DELETE' });
-        resetForm(); updateAll();
-    }
+async function fetchLogs() {
+    const res = await request('/api/logs');
+    if (!res) return;
+    const logs = await res.json();
+    document.getElementById('logList').innerHTML = `<table><thead><tr><th>Date</th><th>Task</th><th>Hours</th><th>Note</th></tr></thead><tbody>${logs.map(l => `<tr><td>${l.log_date}</td><td style="color:#4f46e5;font-weight:600">${l.task_name}</td><td>${l.hours}h</td><td>${l.note || '-'}</td></tr>`).join('')}</tbody></table>`;
 }
 
-function logout() { localStorage.clear(); window.location.href='login.html'; }
-updateAll();
+function openEditModal(t) {
+    document.getElementById('edit-id').value = t.id;
+    document.getElementById('edit-title').value = t.title;
+    document.getElementById('edit-desc').value = t.description;
+    document.getElementById('edit-due').value = t.due_date;
+    document.getElementById('edit-priority').value = t.priority;
+    document.getElementById('edit-status').value = t.status;
+    document.getElementById('editModal').style.display = 'flex';
+}
+
+async function removeTask(id) {
+    if (confirm("Delete this task?")) { const res = await request(`/api/tasks/${id}`, { method: 'DELETE' }); if (res.ok) fetchTasks(); }
+}
+
+function openTaskModal() { document.getElementById('taskModal').style.display = 'flex'; }
+function openLogModal(id) { document.getElementById('log-task-id').value = id; document.getElementById('logModal').style.display = 'flex'; }
+function closeModal() { document.querySelectorAll('.modal').forEach(m => m.style.display = 'none'); }
+function signout() { localStorage.clear(); location.href = 'login.html'; }
+
+const init = () => {
+    const token = localStorage.getItem('token');
+    if (!token) signout(); else showView('dash');
+};
+init();
